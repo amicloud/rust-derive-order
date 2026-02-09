@@ -6,6 +6,48 @@ const CONFIG_KEY = 'preferredOrder';
 const DIAGNOSTIC_SOURCE = 'rust-derive-order';
 
 suite('Derive Order Extension', () => {
+	const assertDiagnostics = async (cases: Array<{ content: string; expected: number }>) => {
+		for (const testCase of cases) {
+			const doc = await openRustDocument(testCase.content);
+			const diagnostics = await waitForDiagnostics(doc, testCase.expected);
+			assert.strictEqual(diagnostics.length, testCase.expected, testCase.content);
+		}
+	};
+
+	const applyReorderQuickFix = async (doc: vscode.TextDocument) => {
+		const diagnostics = await waitForDiagnostics(doc, 1);
+		assert.strictEqual(diagnostics.length, 1, doc.getText());
+
+		const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+			'vscode.executeCodeActionProvider',
+			doc.uri,
+			diagnostics[0].range,
+			vscode.CodeActionKind.QuickFix.value
+		);
+
+		const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
+		assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
+		await vscode.workspace.applyEdit(reorderAction!.edit!);
+	};
+
+	const assertQuickFixReorders = async (cases: Array<{ content: string; expected: string }>) => {
+		for (const testCase of cases) {
+			const doc = await openRustDocument(testCase.content);
+			await applyReorderQuickFix(doc);
+			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
+		}
+	};
+
+	const activateExtension = async () => {
+		const extension = vscode.extensions.all.find(
+			(ext) => ext.packageJSON?.name === 'rust-derive-order'
+		);
+		assert.ok(extension, 'Extension not found');
+		if (!extension!.isActive) {
+			await extension!.activate();
+		}
+	};
+
 	const setPreferredOrder = async (value: string) => {
 		const config = vscode.workspace.getConfiguration(CONFIG_SECTION);
 		await config.update(CONFIG_KEY, value, vscode.ConfigurationTarget.Global);
@@ -32,6 +74,11 @@ suite('Derive Order Extension', () => {
 		return getDiagnostics(doc);
 	};
 
+	suiteSetup(async function () {
+		this.timeout(5000);
+		await activateExtension();
+	});
+
 	suiteTeardown(async () => {
 		const config = vscode.workspace.getConfiguration(CONFIG_SECTION);
 		await config.update(CONFIG_KEY, undefined, vscode.ConfigurationTarget.Global);
@@ -48,11 +95,7 @@ suite('Derive Order Extension', () => {
 			{ content: '#[derive(Debug, Default, Clone, Copy)]\nstruct A;', expected: 0 },
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, testCase.expected);
-			assert.strictEqual(diagnostics.length, testCase.expected, testCase.content);
-		}
+		await assertDiagnostics(cases);
 	});
 
 	test('Diagnostics identify out-of-order derives for Clone, Copy case pt2', async () => {
@@ -65,11 +108,7 @@ suite('Derive Order Extension', () => {
 			{ content: '#[derive(Debug, Copy, Clone)]\nstruct A;', expected: 1 },
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, testCase.expected);
-			assert.strictEqual(diagnostics.length, testCase.expected, testCase.content);
-		}
+		await assertDiagnostics(cases);
 	});
 
 	test('Quick fix reorders derives for Clone, Copy case', async () => {
@@ -98,23 +137,7 @@ suite('Derive Order Extension', () => {
 			}
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Diagnostics identify out-of-order derives for Partial Eq, Eq case', async () => {
@@ -132,11 +155,7 @@ suite('Derive Order Extension', () => {
 			{ content: '#[derive(Debug, Default, PartialEq, Eq)]\nstruct A;', expected: 0 },
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, testCase.expected);
-			assert.strictEqual(diagnostics.length, testCase.expected, testCase.content);
-		}
+		await assertDiagnostics(cases);
 	});
 
 	test('Quick fix reorders derives for Partial Eq, Eq case', async () => {
@@ -157,23 +176,7 @@ suite('Derive Order Extension', () => {
 			}
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should preserve multiline formatting', async () => {
@@ -222,23 +225,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should maintain namespaces for clone copy', async () => {
@@ -251,23 +238,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should maintain namespaces for eq partialeq', async () => {
@@ -280,23 +251,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should maintain arbitrary namespaces', async () => {
@@ -325,23 +280,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should preserve trailing commas', async () => {
@@ -354,23 +293,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should be okay with empty derive', async () => {
@@ -382,11 +305,7 @@ suite('Derive Order Extension', () => {
 			{ content: '#[derive(Leg)]', expected: 0 },
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, testCase.expected);
-			assert.strictEqual(diagnostics.length, testCase.expected, testCase.content);
-		}
+		await assertDiagnostics(cases);
 	});
 
 	test('Quick fix reorders derives for Clone, Copy, PartialEq, Eq case', async () => {
@@ -411,23 +330,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should handle multiple derive attributes on the same struct', async () => {
@@ -448,23 +351,7 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 
 	test('Should handle duplicate derives without introducing extra duplicates', async () => {
@@ -481,22 +368,6 @@ suite('Derive Order Extension', () => {
 			},
 		];
 
-		for (const testCase of cases) {
-			const doc = await openRustDocument(testCase.content);
-			const diagnostics = await waitForDiagnostics(doc, 1);
-			assert.strictEqual(diagnostics.length, 1, testCase.content);
-
-			const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-				'vscode.executeCodeActionProvider',
-				doc.uri,
-				diagnostics[0].range,
-				vscode.CodeActionKind.QuickFix.value
-			);
-
-			const reorderAction = actions?.find((action) => action.title === 'Reorder derives');
-			assert.ok(reorderAction?.edit, 'Expected reorder quick fix');
-			await vscode.workspace.applyEdit(reorderAction!.edit!);
-			assert.strictEqual(doc.getText(), testCase.expected, testCase.content);
-		}
+		await assertQuickFixReorders(cases);
 	});
 });

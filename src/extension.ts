@@ -188,8 +188,11 @@ function groupDeriveAttributes(
 	return groups;
 }
 
-function parseParts(innerText: string): ParsedPart[] {
-	const parts = innerText.split(',');
+function normalizePreferredName(name: string): string {
+	return name.split('::').pop() ?? name;
+}
+
+function parsePartsFromSegments(parts: string[]): ParsedPart[] {
 	return parts.map((part) => {
 		const match = part.match(/^(\s*)([A-Za-z_][A-Za-z0-9_:]*)/);
 		if (!match) {
@@ -203,16 +206,20 @@ function parseParts(innerText: string): ParsedPart[] {
 		}
 		const leadingWhitespace = match[1];
 		const fullName = match[2];
-		const simpleName = fullName.split('::').pop() ?? fullName;
+		const simpleName = normalizePreferredName(fullName);
 		const trailingSuffix = part.slice(match[0].length);
 		return { fullName, simpleName, raw: part, leadingWhitespace, trailingSuffix };
 	});
 }
 
+function parseParts(innerText: string): ParsedPart[] {
+	return parsePartsFromSegments(innerText.split(','));
+}
+
 
 function isOutOfOrderGroup(group: DeriveAttribute[], preferredOrder: string[]): boolean {
 	const indexMap = new Map(
-		preferredOrder.map((name, index) => [name.split('::').pop() ?? name, index])
+		preferredOrder.map((name, index) => [normalizePreferredName(name), index])
 	);
 	let lastIndex = -1;
 
@@ -237,11 +244,11 @@ function reorderGroupInnerText(
 	group: DeriveAttribute[],
 	preferredOrder: string[]
 ): { newInnerTexts: Map<DeriveAttribute, string> } {
-	const preferredNames = preferredOrder.map((name) => name.split('::').pop() ?? name);
+	const preferredNames = preferredOrder.map((name) => normalizePreferredName(name));
 	const preferredSet = new Set(preferredNames);
 	const attributesData = group.map((attribute) => {
 		const parts = attribute.innerText.split(',');
-		const parsed = parseParts(attribute.innerText);
+		const parsed = parsePartsFromSegments(parts);
 		return { attribute, parts, parsed };
 	});
 
