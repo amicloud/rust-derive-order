@@ -1,61 +1,81 @@
-# rust-derive-order README
+# rust-derive-order
 
-This is the README for your extension "rust-derive-order". After writing up a brief description, we recommend including the following sections.
+Keep your Rust `#[derive(...)]` lists tidy and predictable. This extension warns when derives you care about are out of order and offers a quick fix to rewrite them. It’s lightweight, configurable, and stays out of your way while you type.
 
 ## Features
 
-- Warns when Rust `#[derive(...)]` traits listed in your preferred order are out of order.
-- Provides a quick fix to reorder derives while preserving multi-line formatting.
+- Warns when derives listed in your preferred order appear out of sequence.
+- Quick fix that reorders derives while preserving whitespace and multi-line formatting.
+- Respects traits you haven’t listed (they’re ignored, not shuffled).
+- Debounced analysis after typing stops (configurable).
 
-## Requirements
+## How it behaves
 
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
+- The extension scans Rust files for `#[derive(...)]` attributes.
+- Only traits included in your preferred list are considered for ordering.
+- If the order is wrong, you’ll see a warning on the derive group.
+- The quick fix updates only the trait order inside the `derive(...)` list.
 
-## Extension Settings
+## Quick fix examples
 
-This extension contributes the following settings:
+### Example 1: Simple reorder
 
-- `rust-derive-order.preferredOrder`: Preferred order for derives as a comma-separated list (default: `Clone, Copy`). Traits not listed are ignored when checking order.
+Preferred order:
+`Clone, Copy`
 
-## Known Issues
+Before:
+`#[derive(Copy, Clone)]`
 
-Calling out known issues can help limit users opening duplicate issues against your extension.
+Quick fix result:
+`#[derive(Clone, Copy)]`
 
-## Release Notes
+### Example 2: Extra traits stay put
 
-Users appreciate release notes as you update your extension.
+Preferred order:
+`Clone, Copy, Debug`
 
-### 1.0.0
+Before:
+`#[derive(Debug, serde::Serialize, Copy, Clone)]`
 
-Initial release of ...
+Quick fix result:
+`#[derive(Clone, serde::Serialize, Copy, Debug)]`
 
-### 1.0.1
+Only the traits in your list are re-ordered; `serde::Serialize` stays where it is.
 
-Fixed issue #.
+### Example 3: Multi-line derives
 
-### 1.1.0
+Preferred order:
+`Debug, Clone, Copy`
 
-Added features X, Y, and Z.
+Before:
+```
+#[derive(
+	Copy,
+	Debug,
+	Clone,
+)]
+```
 
----
+Quick fix result:
+```
+#[derive(
+	Debug,
+	Clone,
+	Copy,
+)]
+```
 
-## Following extension guidelines
+## Extension settings
 
-Ensure that you've read through the extensions guidelines and follow the best practices for creating your extension.
+- `rust-derive-order.preferredOrder`: Comma-separated list that defines your desired ordering. Default: `Clone, Copy`.
+- `rust-derive-order.debounceTime`: Debounce time in milliseconds before analyzing after typing stops. Default: `1000`.
 
-* [Extension Guidelines](https://code.visualstudio.com/api/references/extension-guidelines)
+## Known issues
 
-## Working with Markdown
+If you spot a false positive or an edge case, please open an issue with a small repro. It helps a lot.
 
-You can author your README using Visual Studio Code. Here are some useful editor keyboard shortcuts:
+## Release notes
 
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux).
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux).
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets.
+### 0.0.1
 
-## For more information
-
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
-
-**Enjoy!**
+Initial release.
