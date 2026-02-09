@@ -26,6 +26,13 @@
           "default": "Clone, Copy",
           "description": "Preferred order for derives as a comma-separated list. Traits not listed are ignored.",
           "scope": "resource"
+        },
+        "rust-derive-order.debounceTime": {
+          "type": "number",
+          "default": 1000,
+          "description": "Debounce time in milliseconds before analyzing after typing stops.",
+          "scope": "resource",
+          "minimum": 0
         }
       }
     }

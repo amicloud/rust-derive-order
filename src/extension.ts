@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 
 const CONFIG_SECTION = 'rust-derive-order';
 const CONFIG_KEY = 'preferredOrder';
+const CONFIG_KEY_DEBOUNCE = 'debounceTime';
 const DIAGNOSTIC_SOURCE = 'rust-derive-order';
 const DIAGNOSTIC_CODE = 'derive-order';
 
@@ -26,6 +27,7 @@ type ParsedPart = {
 export function activate(context: vscode.ExtensionContext) {
 	const diagnostics = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
 	context.subscriptions.push(diagnostics);
+	const refreshTimers = new Map<string, NodeJS.Timeout>();
 
 	const refreshDocument = (document: vscode.TextDocument) => {
 		if (document.languageId !== 'rust') {
@@ -49,11 +51,39 @@ export function activate(context: vscode.ExtensionContext) {
 		diagnostics.set(document.uri, newDiagnostics);
 	};
 
+	const scheduleRefresh = (document: vscode.TextDocument) => {
+		if (document.languageId !== 'rust') {
+			return;
+		}
+		const debounceMs = getDebounceTimeMs();
+		const key = document.uri.toString();
+		const existing = refreshTimers.get(key);
+		if (existing) {
+			clearTimeout(existing);
+		}
+		const timeout = setTimeout(() => {
+			refreshTimers.delete(key);
+			refreshDocument(document);
+		}, debounceMs);
+		refreshTimers.set(key, timeout);
+	};
+
 	context.subscriptions.push(
 		vscode.workspace.onDidOpenTextDocument(refreshDocument),
-		vscode.workspace.onDidChangeTextDocument((event) => refreshDocument(event.document)),
+		vscode.workspace.onDidChangeTextDocument((event) => scheduleRefresh(event.document)),
+		vscode.workspace.onDidCloseTextDocument((document) => {
+			const key = document.uri.toString();
+			const existing = refreshTimers.get(key);
+			if (existing) {
+				clearTimeout(existing);
+				refreshTimers.delete(key);
+			}
+		}),
 		vscode.workspace.onDidChangeConfiguration((event) => {
-			if (event.affectsConfiguration(`${CONFIG_SECTION}.${CONFIG_KEY}`)) {
+			if (
+				event.affectsConfiguration(`${CONFIG_SECTION}.${CONFIG_KEY}`) ||
+				event.affectsConfiguration(`${CONFIG_SECTION}.${CONFIG_KEY_DEBOUNCE}`)
+			) {
 				vscode.workspace.textDocuments.forEach(refreshDocument);
 			}
 		})
@@ -115,6 +145,13 @@ function getPreferredOrder(): string[] {
 		.split(',')
 		.map((value) => value.trim())
 		.filter((value) => value.length > 0);
+}
+
+function getDebounceTimeMs(): number {
+	const config = vscode.workspace.getConfiguration(CONFIG_SECTION);
+	const raw = config.get<number>(CONFIG_KEY_DEBOUNCE, 1000);
+	const normalized = Number.isFinite(raw) ? raw : 1000;
+	return Math.max(0, normalized);
 }
 
 function findDeriveAttributes(document: vscode.TextDocument): DeriveAttribute[] {
