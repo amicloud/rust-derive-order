@@ -3,7 +3,7 @@
   "displayName": "Rust Derive Orderer",
   "description": "Enforces preferred derive ordering",
   "repository": "https://github.com/amicloud/rust-derive-order",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "AmeliaSmith",
   "engines": {
     "vscode": "^1.108.0"

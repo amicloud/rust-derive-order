@@ -30,7 +30,8 @@ export function activate(context: vscode.ExtensionContext) {
 	const refreshTimers = new Map<string, NodeJS.Timeout>();
 
 	const refreshDocument = (document: vscode.TextDocument) => {
-		if (document.languageId !== 'rust') {
+		if (!shouldAnalyzeDocument(document)) {
+			diagnostics.delete(document.uri);
 			return;
 		}
 		const preferredOrder = getPreferredOrder();
@@ -52,7 +53,8 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	const scheduleRefresh = (document: vscode.TextDocument) => {
-		if (document.languageId !== 'rust') {
+		if (!shouldAnalyzeDocument(document)) {
+			diagnostics.delete(document.uri);
 			return;
 		}
 		const debounceMs = getDebounceTimeMs();
@@ -93,7 +95,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 	const codeActionsProvider: vscode.CodeActionProvider = {
 		provideCodeActions(document, _range, context) {
-			if (document.languageId !== 'rust') {
+			if (!shouldAnalyzeDocument(document)) {
 				return [];
 			}
 			const preferredOrder = getPreferredOrder();
@@ -137,6 +139,18 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 export function deactivate() {}
+
+function shouldAnalyzeDocument(document: vscode.TextDocument): boolean {
+	if (document.languageId !== 'rust') {
+		return false;
+	}
+
+	if (document.uri.scheme === 'untitled') {
+		return true;
+	}
+
+	return vscode.workspace.getWorkspaceFolder(document.uri) !== undefined;
+}
 
 function getPreferredOrder(): string[] {
 	const config = vscode.workspace.getConfiguration(CONFIG_SECTION);

@@ -1,4 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 
 const CONFIG_SECTION = 'rust-derive-order';
@@ -55,6 +58,15 @@ suite('Derive Order Extension', () => {
 
 	const openRustDocument = async (content: string): Promise<vscode.TextDocument> => {
 		const doc = await vscode.workspace.openTextDocument({ language: 'rust', content });
+		await vscode.window.showTextDocument(doc, { preview: false, preserveFocus: false });
+		return doc;
+	};
+
+	const openRustFileDocument = async (filePath: string, content: string): Promise<vscode.TextDocument> => {
+		await fs.mkdir(path.dirname(filePath), { recursive: true });
+		await fs.writeFile(filePath, content, 'utf8');
+		const uri = vscode.Uri.file(filePath);
+		const doc = await vscode.workspace.openTextDocument(uri);
 		await vscode.window.showTextDocument(doc, { preview: false, preserveFocus: false });
 		return doc;
 	};
@@ -369,5 +381,20 @@ suite('Derive Order Extension', () => {
 		];
 
 		await assertQuickFixReorders(cases);
+	});
+
+	test('Should not report diagnostics for rust files outside workspace folders', async () => {
+		await setPreferredOrder('Clone, Copy');
+
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rdo-nonworkspace-'));
+		const filePath = path.join(tempDir, 'external.rs');
+
+		try {
+			const doc = await openRustFileDocument(filePath, '#[derive(Copy, Clone)]\nstruct A;');
+			const diagnostics = await waitForDiagnostics(doc, 0);
+			assert.strictEqual(diagnostics.length, 0, doc.getText());
+		} finally {
+			await fs.rm(tempDir, { recursive: true, force: true });
+		}
 	});
 });
